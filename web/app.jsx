@@ -14,9 +14,17 @@ function Form({title,fields,save}){
 }
 function Desk(){
  const [data,D]=useState(null),[tab,T]=useState('Incidents'),[id,I]=useState(0),[search,S]=useState(''),[msg,M]=useState('');
+ const [initializing,setInitializing]=useState(true),[startupError,setStartupError]=useState('');
  async function refresh(){try{D(await api('desk'));}catch(e){if(e.status===401){D(null);return;}throw e;}}
- useEffect(()=>{refresh().catch(e=>M(e.message));},[]);
+ async function restoreSession(){
+  setInitializing(true);setStartupError('');
+  try{await refresh();}catch(e){setStartupError(e.message);}
+  finally{setInitializing(false);}
+ }
+ useEffect(()=>{void restoreSession();},[]);
  const submit=(url,extra={})=>async values=>{await api(url,{...values,...extra});await refresh();M('Saved');};
+ if(initializing)return <main className="login"><header>GulfOps 360</header><p role="status">Opening your workspace…</p></main>;
+ if(startupError)return <main className="login"><header>GulfOps 360</header><p role="alert">{startupError}</p><button onClick={restoreSession}>Try again</button></main>;
  if(!data)return <main className="login"><header>GulfOps 360</header><h1>Service desk sign in</h1><Form title="Sign in" fields={[[ 'email','Work email','email'],['password','Password','password']]} save={async v=>{await api('login',v);await refresh();T('Incidents');I(0);M('');}}/><p>{msg}</p></main>;
  const {user,tickets,people,assets,requests,solutions,stats,history,recurring}=data;
  const staff=user.role!=='employee',admin=user.role==='admin',t=tickets.find(x=>x.id===id);
