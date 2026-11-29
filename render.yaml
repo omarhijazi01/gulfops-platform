@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: gulfops-platform
+    runtime: docker
+    region: frankfurt
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SEED_PASSWORD
+        sync: false
