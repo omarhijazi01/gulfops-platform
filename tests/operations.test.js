@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { businessMinutesBetween } from '../server/sla.js';
 
 const base = process.env.TEST_URL || 'http://127.0.0.1:8080/api/';
 const suffix = Date.now().toString(36);
@@ -78,7 +79,7 @@ test('live platform operations and access boundaries', async (t) => {
     }, 201);
     const ownTicket = (await newcomer('desk')).tickets.find(x => x.id === incident.id);
     assert.equal(ownTicket.requester, person.id);
-    assert.ok(Math.abs(Date.parse(ownTicket.due) - Date.parse(ownTicket.opened) - 14400000) < 2000);
+    assert.ok(Math.abs(businessMinutesBetween(ownTicket.opened,ownTicket.due,ownTicket.calendar_snapshot) - 240) < 0.1);
     assert.ok(!(await employee('desk')).tickets.some(x => x.id === incident.id));
   });
 

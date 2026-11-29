@@ -1,25 +1,93 @@
 # GulfOps 360
 
-React, Express and PostgreSQL application for internal IT service operations.
+Enterprise IT service management portfolio application with React, Express and PostgreSQL.
 
-Implemented workflows include authenticated employee, agent and administrator sessions, incident creation, assignment, investigation, public responses, escalation, root cause and resolution, device custody, knowledge articles, account onboarding and offboarding, and reports calculated from stored incident timestamps.
+Live application — https://gulfops-platform.onrender.com
 
-The application uses one HTTPS origin for both the browser client and REST API. PostgreSQL holds account records, hashed passwords, expiring sessions, incident history and operational data. Employees can retrieve their own incidents and assets. Support work requires agent or administrator permissions.
+## Features
 
-## Development
+- Employee, IT agent and administrator access enforced by REST endpoints.
+- Incident assignment, investigation, waiting, escalation, resolution, closure and reopening, with optimistic version checks.
+- Public employee conversations, private support notes and authenticated attachment downloads.
+- Server-side search, branch/category/priority/status/owner/date filters and pagination.
+- Configurable business calendar, timezone, holidays and priority response/resolution targets.
+- Persisted in-app SLA warnings, missed-target alerts and read status.
+- Asset inventory, warranty and serial details, custody, onboarding and offboarding.
+- Account profile and role administration, temporary-password enforcement, password changes and administrator-mediated recovery.
+- Knowledge publishing and search, append-only operational audit, dated performance reports and CSV export.
+- AES-256-GCM encrypted logical backups and verified restoration into a separate empty PostgreSQL schema.
 
-Install dependencies with `pnpm install`. Provide `DATABASE_URL` and a first-start `SEED_PASSWORD` of at least 12 characters using environment variables. Build with `pnpm build` and start with `pnpm start`.
+## Run
 
-On the first start, a transaction creates the schema and synthetic accounts. The initial account emails are `employee@gulfops.example`, `agent@gulfops.example` and `admin@gulfops.example`. Their initial password comes from the server environment and is never committed.
+Use Node.js 24 and pnpm 11.25.0. Install dependencies with `pnpm install --frozen-lockfile`. Copy `.env.example` to `.env`, set a PostgreSQL connection string and a first-start seed password, then run:
 
-For localhost over HTTP only, set `COOKIE_SECURE=false`. Hosting uses secure cookies by default.
+```text
+pnpm build
+node --env-file=.env server/main.js
+```
 
-Run `node --env-file=.env --test tests/workflow.test.js` against an initialized test installation. The integration test creates synthetic incident records and verifies role restrictions, assignment, replies, escalation, resolution, closure and reporting against PostgreSQL.
+Open http://127.0.0.1:8080. For Docker Compose, set `DB_PASSWORD` and `SEED_PASSWORD` in the environment and run `docker compose up --build`.
 
-## Hosting
+On first startup, versioned SQL migrations initialize synthetic accounts at `employee@gulfops.example`, `agent@gulfops.example` and `admin@gulfops.example`. Their password comes from `SEED_PASSWORD`. Keep it out of Git.
 
-`render.yaml` defines a free web service. Supply the Neon connection string through Render's `DATABASE_URL` secret. Keep database URLs and account passwords out of Git. The frontend builds into the server image and uses relative API paths.
+Migrations preserve existing rows. New service targets use the current calendar snapshot. Earlier incidents retain their established deadlines and legacy elapsed-time behavior where no snapshot exists.
 
-## Current limits
+## Support clock
 
-SLA resolution targets use elapsed time. Business calendars, response SLA policies, attachments, password recovery, complete audit coverage and independent security review remain future work. Reports currently include overdue open incidents, average first response time, and repeating recorded root causes. This code is an early portfolio release.
+Default working hours are Sunday through Thursday, 09:00–17:00 in Asia/Amman. Administrators can configure days, timezone, opening/closing times and holiday dates.
+
+Priority targets use business minutes. Waiting keeps the service clock running. Reopening preserves the original deadline and first response time. Reports show their sample sizes and period. Legacy incidents contribute elapsed minutes when no business calendar was recorded.
+
+Alerts are persisted within an hour of a target and after a breach. They run every minute while the web service is awake and on workspace load. The free host can sleep. Alerts appear inside the application.
+
+## Account recovery
+
+A user requests recovery from the sign-in screen. An administrator verifies identity through the organization's process and issues a one-time link valid for 15 minutes. The administrator delivers that link directly to the employee. The app does not send email. Reissuing a link invalidates earlier links. Password change/recovery revokes existing sessions.
+
+An account marked for a first-use password change can access only password change and sign-out until it sets a new password.
+
+## Files and audit
+
+Files use authenticated access and are stored in PostgreSQL. PNG, JPEG, PDF and UTF-8 text are accepted, with signature/encoding validation, 1 MB per file, five files per incident and 100 MB total attachment storage. Downloads use attachment disposition. Files are not malware-scanned.
+
+Employee requests and their attachments are scoped to the requester. Private support note bodies are visible only to support roles. Audit data excludes password hashes and attachment bytes, records verified actors and request IDs, and rejects ordinary SQL UPDATE/DELETE operations. Database owners still require administrative access controls.
+
+## Verification
+
+`node --test tests/sla.test.js` runs deterministic calendar and encrypted-backup tests.
+
+With a running test application and its seed password, run the integration tests sequentially:
+
+```text
+node --env-file=.env.validation --test --test-concurrency=1 tests/workflow.test.js tests/operations.test.js tests/upgrade.test.js tests/service-controls.test.js
+```
+
+Set `TEST_URL` to the test application's API URL. Integration tests create clearly marked synthetic accounts and tickets. `service-controls.test.js` also needs `DATABASE_URL` for that same isolated test database, because it simulates missed deadlines and verifies audit protection. Run this test against a dedicated validation branch.
+
+Tests cover role restrictions, employee record isolation, lifecycle transactions, asset custody, business targets, private notes, file validation/authorization/limits, conflicting writes, session revocation, recovery-link reuse, audit privacy, reports, alerts and encrypted backup contents.
+
+## Backup and restore
+
+Administrators can download encrypted backups from Audit & backup. Use a unique passphrase with at least 16 characters and keep it separately. Backups include account password hashes and incident files. Sessions, authentication rate counters and recovery tokens are excluded.
+
+For a command-line backup, set `BACKUP_PASSPHRASE` in your environment and run:
+
+```text
+node --env-file=.env scripts/backup.mjs backups/gulfops.gops
+```
+
+Restore using a separate database or a new isolated schema:
+
+```text
+node --env-file=.env.validation scripts/restore.mjs backups/gulfops.gops gulfops_restore_verification
+```
+
+The restore command creates the named schema and refuses existing schemas. It verifies every table's row count and content, including attachment bytes. The existing application schema remains intact. Restored sessions are empty. A recovery drill should verify sign-in and operational records before switching an application connection to a restored environment.
+
+Backups are exported on demand. Scheduled independent storage can be added by a deployment operator using these scripts and private environment secrets.
+
+## Hosting and security
+
+Render serves the frontend and API from one HTTPS origin. Neon hosts PostgreSQL. Only `DATABASE_URL` and the initial `SEED_PASSWORD` belong in host environment secrets. Local HTTP development sets `COOKIE_SECURE=false`; hosted environments use secure cookies by default.
+
+Security controls include scrypt password hashing, hashed expiring session tokens, JSON and same-origin write checks, durable authentication throttling, least-role API checks, parameterized SQL, file quotas, restrictive browser security headers and transactional audit records. The dependency audit is part of release verification. Formal penetration testing, malware scanning, high availability and a production operational certification are outside this portfolio release.

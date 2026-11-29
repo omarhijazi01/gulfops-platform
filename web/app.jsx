@@ -1,51 +1,107 @@
-import React,{useEffect,useState} from 'react';
-import {createRoot} from 'react-dom/client';
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { request, when } from './api';
+import { Form, Field, Notice, Empty, Badge } from './ui';
+import { TicketList, TicketDetail } from './tickets';
+import { Assets, Knowledge, People, Reports, ServiceSettings, Audit } from './administration';
 import './style.css';
-async function api(path,body){
- const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
- if(!r.ok){const e=await r.json();throw Object.assign(Error(e.error),{status:r.status});}
- return r.headers.get('content-type')?.includes('json')?r.json():{};
+
+function Account({ user, signedOut }) {
+  return <>
+    <div className="page-title"><div><p className="eyebrow">YOUR PROFILE</p><h1>Account and security</h1></div></div>
+    <div className="two-columns"><section className="panel"><h2>{user.name}</h2><dl><dt>Email</dt><dd>{user.email}</dd><dt>Branch</dt><dd>{user.office}</dd><dt>Role</dt><dd>{user.role}</dd></dl></section>
+    <section className="panel"><h2>Change password</h2>{user.force_password_change&&<Notice>Your account uses a temporary password. Set a new password to open your workspace.</Notice>}
+      <Form submit="Update password and sign out" onSubmit={async values=>{
+        if(values.password!==values.confirm)throw new Error('The new passwords do not match.');
+        await request('password',{current:values.current,password:values.password});signedOut('Password updated. Sign in with your new password.');
+      }}><Field name="current" label="Current password" type="password" maxLength={128} autoComplete="current-password"/><Field name="password" label="New password" type="password" minLength={12} maxLength={128} autoComplete="new-password"/><Field name="confirm" label="Confirm new password" type="password" minLength={12} maxLength={128} autoComplete="new-password"/><p className="muted">Use at least 12 characters. Updating your password ends all current sessions.</p></Form>
+    </section></div>
+  </>;
 }
-function Form({title,fields,save}){
- const [error,setError]=useState(''),[busy,B]=useState(false);
- async function submit(e){e.preventDefault();const f=e.currentTarget;B(true);setError('');
- try{await save(Object.fromEntries(new FormData(f)));f.reset();}catch(x){setError(x.message);}finally{B(false);}}
- return <form onSubmit={submit}>{fields.map(([name,label,options])=><label key={name}>{label}{Array.isArray(options)?<select name={name} required>{options.map(item=>{const [v,l]=Array.isArray(item)?item:[item,item];return <option key={v} value={v}>{l}</option>;})}</select>:options==='area'?<textarea name={name} required/>:<input name={name} type={options||'text'} required/>}</label>)}<button disabled={busy}>{busy?'Saving…':title}</button>{error&&<strong role="alert">{error}</strong>}</form>;
+
+function SignIn({ ready, message }) {
+  const token=new URLSearchParams(location.hash.slice(1)).get('reset');
+  const [screen,setScreen]=useState(token?'reset':'login'),[notice,setNotice]=useState(message||'');
+  return <div className="auth-shell"><aside className="auth-story"><div className="brand"><span className="brand-symbol">G</span>GulfOps <strong>360</strong></div><div><p className="eyebrow">IT SERVICE OPERATIONS</p><h1>Keep every request moving.</h1><p>One workspace for support incidents, company equipment and the people who depend on them.</p></div><small>Internal service management</small></aside>
+    <main className="auth-main"><div className="auth-card"><p className="eyebrow">GULFOPS 360</p><h1>{screen==='login'?'Welcome back':screen==='reset'?'Set a new password':'Recover account access'}</h1>
+      {notice&&<Notice>{notice}</Notice>}
+      {screen==='login'&&<><p className="muted">Sign in with your company account.</p><Form submit="Sign in" onSubmit={async values=>{await request('login',values);await ready();}}><Field name="email" label="Work email" type="email" autoComplete="username"/><Field name="password" label="Password" type="password" maxLength={128} autoComplete="current-password"/></Form><button className="text-button" onClick={()=>{setScreen('request');setNotice('');}}>Forgot your password?</button></>}
+      {screen==='request'&&<><p className="muted">Request a recovery link from your administrator. They will verify your identity before providing access.</p><Form submit="Request recovery" onSubmit={async values=>{const result=await request('recovery/request',values);setNotice(result.message);}}><Field name="email" label="Work email" type="email" autoComplete="username"/></Form><button className="text-button" onClick={()=>{setScreen('login');setNotice('');}}>Back to sign in</button></>}
+      {screen==='reset'&&<><p className="muted">Recovery links can be used once and expire after 15 minutes.</p><Form submit="Save new password" onSubmit={async values=>{
+        if(values.password!==values.confirm)throw new Error('Passwords do not match.');
+        await request('recovery/reset',{token,password:values.password});history.replaceState(null,'',location.pathname);setScreen('login');setNotice('Password recovered. Sign in with the new password.');
+      }}><Field name="password" label="New password" type="password" minLength={12} maxLength={128} autoComplete="new-password"/><Field name="confirm" label="Confirm password" type="password" minLength={12} maxLength={128} autoComplete="new-password"/></Form></>}
+    </div></main>
+  </div>;
 }
-function Desk(){
- const [data,D]=useState(null),[tab,T]=useState('Incidents'),[id,I]=useState(0),[search,S]=useState(''),[msg,M]=useState('');
- const [initializing,setInitializing]=useState(true),[startupError,setStartupError]=useState('');
- async function refresh(){try{D(await api('desk'));}catch(e){if(e.status===401){D(null);return;}throw e;}}
- async function restoreSession(){
-  setInitializing(true);setStartupError('');
-  try{await refresh();}catch(e){setStartupError(e.message);}
-  finally{setInitializing(false);}
- }
- useEffect(()=>{void restoreSession();},[]);
- const submit=(url,extra={})=>async values=>{await api(url,{...values,...extra});await refresh();M('Saved');};
- if(initializing)return <main className="login"><header>GulfOps 360</header><p role="status">Opening your workspace…</p></main>;
- if(startupError)return <main className="login"><header>GulfOps 360</header><p role="alert">{startupError}</p><button onClick={restoreSession}>Try again</button></main>;
- if(!data)return <main className="login"><header>GulfOps 360</header><h1>Service desk sign in</h1><Form title="Sign in" fields={[[ 'email','Work email','email'],['password','Password','password']]} save={async v=>{await api('login',v);await refresh();T('Incidents');I(0);M('');}}/><p>{msg}</p></main>;
- const {user,tickets,people,assets,requests,solutions,stats,history,recurring}=data;
- const staff=user.role!=='employee',admin=user.role==='admin',t=tickets.find(x=>x.id===id);
- const agents=people.filter(x=>x.active&&x.role!=='employee').map(x=>[x.id,x.name]);
- const work=action=>submit('tickets/'+id+'/work',{action});
- const active=t&&!['Closed','Resolved'].includes(t.state);
- return <main><header><b>GulfOps 360</b><span>{user.name} · {user.office} · {user.role}</span><button onClick={async()=>{try{await api('logout',{});D(null);M('');}catch(e){M(e.message);}}}>Sign out</button></header><nav>{['Incidents','Assets','Knowledge',...(staff?['Performance']:[]),...(admin?['People']:[])].map(x=><button aria-current={x===tab?'page':undefined} key={x} onClick={()=>{T(x);I(0);M('');S('');}}>{x}</button>)}</nav><p role="status">{msg}</p><h1>{tab}</h1>
- {tab==='Incidents'&&!t&&<><details><summary>New incident</summary><Form title="Submit incident" fields={[['title','Summary'],['details','What happened?','area'],['category','Category',['Access','Network','Software','Hardware']],['priority','Priority',['P3','P1','P2','P4']]]} save={submit('tickets')}/></details><input placeholder="Filter incidents" aria-label="Filter incidents" value={search} onChange={e=>S(e.target.value)}/>{tickets.filter(x=>(x.title+' '+x.state+' '+x.id).toLowerCase().includes(search.toLowerCase())).map(x=><button className="row" key={x.id} onClick={()=>I(x.id)}><small>INC-{x.id} · {x.priority}</small><b>{x.title}</b><span>{x.state} · {x.owner_name||'Unassigned'}</span></button>)}</>}
- {tab==='Incidents'&&t&&<><button onClick={()=>I(0)}>Back to queue</button><article><small>INC-{id} · {t.category} · {t.priority}</small><h2>{t.title}</h2><p>{t.details}</p><p>{t.requester_name} · {t.office} · {t.state} · {t.owner_name||'Unassigned'}</p><p>Resolution due {new Date(t.due).toLocaleString()}</p>{t.cause&&<p>Root cause · {t.cause}</p>}</article>
- {staff&&active&&<details><summary>Route incident</summary><Form title="Assign" fields={[[ 'owner','Support owner',agents]]} save={work('Assign')}/><Form title="Escalate" fields={[[ 'owner','New escalation owner',agents.filter(([owner])=>owner!==t.owner)],['note','Escalation reason']]} save={work('Escalate')}/></details>}
- {staff&&t.owner&&(admin||t.owner===user.id)&&<>{active&&<Form title="Send response" fields={[[ 'note','Public response','area']]} save={work('Reply')}/>}
- {['Assigned','Escalated'].includes(t.state)&&<Form title="Start investigation" fields={[]} save={work('Investigate')}/>}
- {['Escalated','Investigating'].includes(t.state)&&<Form title="Resolve" fields={[[ 'cause','Root cause'],['note','Resolution']]} save={work('Resolve')}/>}
- {t.state==='Resolved'&&<Form title="Close incident" fields={[]} save={work('Close')}/>}</>}
- <h2>Activity</h2>{history.filter(h=>h.incident===id).map(h=><article key={h.id}><small>{new Date(h.at).toLocaleString()} · {h.name}</small><p>{h.action} · {h.note}</p></article>)}</>}
- {tab==='Assets'&&<>{admin&&<Form title="Register device" fields={[[ 'tag','Asset tag'],['model','Model']]} save={submit('assets')}/>}
- {assets.map(a=><article key={a.id}><h2>{a.tag} · {a.model}</h2><p>{a.name||'In stock'}</p>{admin&&<Form title="Update custody" fields={[[ 'person','Assign to',[['stock','Return to stock'],...people.filter(p=>p.active).map(p=>[p.id,p.name])]]]} save={v=>submit('assets/'+a.id+'/custody')({person:v.person==='stock'?null:v.person})}/>}</article>)}{!assets.length&&<p>No assigned devices.</p>}</>}
- {tab==='Knowledge'&&<>{staff&&<details><summary>Add solution</summary><Form title="Publish solution" fields={[[ 'title','Title'],['body','Solution','area']]} save={submit('solutions')}/></details>}<input placeholder="Find a solution" aria-label="Find a solution" value={search} onChange={e=>S(e.target.value)}/>{solutions.filter(s=>(s.title+s.body).toLowerCase().includes(search.toLowerCase())).map((s,i)=><article key={i}><h2>{s.title}</h2><p>{s.body}</p></article>)}</>}
- {tab==='Performance'&&stats&&<><article><h2>Overdue incidents</h2><big>{stats.overdue}</big></article><article><h2>Mean time to first response</h2><big>{stats.minutes===null?'Awaiting first response':stats.minutes+' min'}</big><p>{stats.replies} incidents with a recorded reply · all time</p></article><article><h2>Repeating root causes</h2>{recurring.map(x=><p key={x.cause}>{x.cause} · {x.total}</p>)}{!recurring.length&&<p>No cause recorded twice yet.</p>}</article></>}
- {tab==='People'&&admin&&<><details><summary>Create an account</summary><Form title="Create inactive account" fields={[[ 'name','Name'],['email','Email','email'],['office','Branch'],['role','Role',['employee','agent','admin']],['password','Initial password (12+ characters)','password']]} save={submit('people')}/></details>{['Onboard','Offboard'].map(kind=>{const eligible=people.filter(p=>p.active===(kind==='Offboard')&&p.id!==user.id);return eligible.length>0&&<Form key={kind} title={'Request '+kind.toLowerCase()+'ing'} fields={[[ 'person','Employee',eligible.map(p=>[p.id,p.name])]]} save={submit('requests',{kind})}/>;})}
- {requests.map(r=><article key={r.id}><b>{r.name} · {r.kind}</b>{r.finished?<p>Completed</p>:<Form title="Complete request" fields={[]} save={submit('requests/'+r.id+'/finish')}/>}</article>)}{people.map(p=><p key={p.id}>{p.name} · {p.role} · {p.active?'Active':'Inactive'}</p>)}</>}
- </main>;
+
+function Application() {
+  const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
+  const [page,setPage]=useState('Tickets'),[ticket,setTicket]=useState(null),[revision,setRevision]=useState(0);
+  const [toast,setToast]=useState(''),[authMessage,setAuthMessage]=useState(''),[showAlerts,setShowAlerts]=useState(false);
+  async function load() {
+    try {
+      const value=await request('desk');
+      setData(value);setError('');
+      if(value.user.force_password_change)setPage('Account');
+      return value;
+    } catch(caught) {
+      if(caught.status===401){setData(null);return null;}
+      throw caught;
+    }
+  }
+  async function initialLoad() {
+    setLoading(true);setError('');
+    try{await load();}catch(caught){setError(caught.message);}
+    finally{setLoading(false);}
+  }
+  useEffect(()=>{void initialLoad();},[]);
+  useEffect(()=>{
+    if(!data || data.user.force_password_change)return;
+    const timer=setInterval(()=>{load().catch(()=>{});},60000);
+    return()=>clearInterval(timer);
+  },[data?.user.id,data?.user.force_password_change]);
+  useEffect(()=>{
+    if(!toast)return;
+    const timer=setTimeout(()=>setToast(''),5000);return()=>clearTimeout(timer);
+  },[toast]);
+  function signedOut(message='') {
+    setData(null);setTicket(null);setShowAlerts(false);setAuthMessage(message);
+  }
+  async function changed(message) {
+    await load();setRevision(value=>value+1);setToast(message);
+  }
+  function navigate(next) {setPage(next);setTicket(null);setShowAlerts(false);}
+  function openTicket(id){setPage('Tickets');setTicket(id);setShowAlerts(false);window.scrollTo({top:0,behavior:'instant'});}
+  if(loading)return <main className="loading-screen"><div className="brand"><span className="brand-symbol">G</span>GulfOps 360</div><p role="status">Opening your workspace…</p></main>;
+  if(error)return <main className="loading-screen"><Notice error>{error}</Notice><button onClick={initialLoad}>Try again</button></main>;
+  if(!data)return <SignIn message={authMessage} ready={async()=>{
+    const value=await load();setPage(value?.user.force_password_change?'Account':value?.user.role==='employee'?'Tickets':'Overview');setTicket(null);setAuthMessage('');
+  }}/>;
+  const user=data.user,staff=user.role!=='employee',admin=user.role==='admin';
+  if(user.force_password_change)return <main className="forced-password"><Account user={user} signedOut={signedOut}/><button onClick={async()=>{await request('logout',{});signedOut();}}>Sign out</button></main>;
+  const normalized={...data,people:data.people||[],tickets:data.tickets||[],notifications:data.notifications||[]};
+  const unread=data.notifications.filter(n=>!n.read_at).length;
+  const pages=[
+    ...(staff?[['Overview','◫']]:[]),['Tickets','▤'],['Assets','▣'],['Knowledge','≡'],
+    ...(admin?[['People','◎']]:[]),...(staff?[['Reports','▥']]:[]),
+    ...(admin?[['SLA settings','◷'],['Audit & backup','▧']]:[]),['Account','○'],
+  ];
+  return <div className="workspace"><aside className="sidebar"><a className="brand" href="/" aria-label="GulfOps 360 home"><span className="brand-symbol">G</span><span>GulfOps <strong>360</strong></span></a><nav aria-label="Workspace navigation">{pages.map(([label,icon])=><button key={label} aria-current={page===label?'page':undefined} onClick={()=>navigate(label)}><span aria-hidden="true">{icon}</span>{label}</button>)}</nav><div className="sidebar-profile"><div className="avatar">{user.name.slice(0,1)}</div><div><strong>{user.name}</strong><small>{user.role} · {user.office}</small></div></div></aside>
+    <div className="main-shell"><header className="topbar"><span>{page}{ticket?' / INC-'+ticket:''}</span><div className="topbar-actions"><button aria-expanded={showAlerts} onClick={()=>setShowAlerts(v=>!v)} aria-label={'Notifications, '+unread+' unread'}>Notifications {unread>0&&<Badge tone="red">{unread}</Badge>}</button><button onClick={async()=>{try{await request('logout',{});signedOut();}catch(caught){setToast(caught.message);}}}>Sign out</button></div></header>
+      {showAlerts&&<section className="notification-panel" aria-label="Service alerts"><h2>Service alerts</h2>{data.notifications.map(n=><article className={n.read_at?'read':''} key={n.id}><button className="text-button" onClick={async()=>{try{await request('notifications/'+n.id+'/read',{});await load();openTicket(n.incident);}catch(caught){setToast(caught.message);}}}>{n.message}</button><small className="block muted">{when(n.created)}{!n.read_at?' · Unread':''}</small></article>)}{!data.notifications.length&&<Empty title="No service alerts"/>}</section>}
+      <main className="page-content">
+        {page==='Overview'&&staff&&<Reports key={revision} overview openTicket={()=>navigate('Tickets')}/>}
+        {page==='Tickets'&&(ticket?<TicketDetail key={ticket} id={ticket} user={user} data={normalized} back={()=>setTicket(null)} changed={changed}/>:<TicketList data={normalized} user={user} open={openTicket} changed={changed} revision={revision}/>)}
+        {page==='Assets'&&<Assets data={normalized} user={user} changed={changed}/>}
+        {page==='Knowledge'&&<Knowledge data={normalized} user={user} changed={changed}/>}
+        {page==='People'&&admin&&<People data={normalized} user={user} changed={changed}/>}
+        {page==='Reports'&&staff&&<Reports key={revision}/>}
+        {page==='SLA settings'&&admin&&<ServiceSettings data={data} changed={changed}/>}
+        {page==='Audit & backup'&&admin&&<Audit changed={changed}/>}
+        {page==='Account'&&<Account user={user} signedOut={signedOut}/>}
+      </main>
+    </div>{toast&&<div className="toast" role="status">{toast}</div>}
+  </div>;
 }
-createRoot(document.getElementById('root')).render(<Desk/>);
+createRoot(document.getElementById('root')).render(<Application/>);
