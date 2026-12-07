@@ -11,8 +11,11 @@ export function Field({ label, name, type = 'text', options, optional = false, .
 }
 export function Form({ children, onSubmit, submit = 'Save changes', reset = true, className = '', danger = false }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const submitting = useRef(false);
   async function save(event) {
     event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     const form = event.currentTarget;
     setBusy(true); setError('');
     try {
@@ -20,7 +23,7 @@ export function Form({ children, onSubmit, submit = 'Save changes', reset = true
       if (reset) form.reset();
     } catch (caught) {
       setError(caught.message + (caught.requestId ? ' · Reference ' + caught.requestId : ''));
-    } finally { setBusy(false); }
+    } finally { submitting.current = false; setBusy(false); }
   }
   return <form onSubmit={save} className={'form ' + className}>
     {children}<div className="form-actions"><button className={danger ? 'danger' : 'primary'} disabled={busy}>{busy ? 'Saving…' : submit}</button></div>

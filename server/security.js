@@ -44,7 +44,7 @@ export function addPublicAuth(api) {
     if (!(await matches(password, user?.password_digest)) || !user) fail(401, 'Check your email and password.');
     const raw = randomBytes(32).toString('hex');
     await tx(async c => {
-      if (!(await c.query('SELECT id FROM accounts WHERE id=$1 AND active FOR SHARE', [user.id])).rowCount) {
+      if (!(await c.query('SELECT id FROM accounts WHERE id=$1 AND active AND password_digest=$2 FOR SHARE', [user.id,user.password_digest])).rowCount) {
         fail(401, 'Account access changed. Sign in again.');
       }
       await c.query('DELETE FROM sessions WHERE digest=$1 OR expires<now()', [sessionDigest(req)]);

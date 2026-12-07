@@ -332,7 +332,7 @@ export function createApplication() {
     catch (error) { fail(400, error.message); }
     const name = text(calendar.name);
     const policies = req.body.policies;
-    if (!Array.isArray(policies) || policies.length !== 4 || new Set(policies.map(p => p.priority)).size !== 4) fail(400, 'Provide all four priority policies.');
+    if (!Array.isArray(policies) || policies.length !== 4 || policies.some(p => !p || typeof p !== 'object' || Array.isArray(p)) || new Set(policies.map(p => p.priority)).size !== 4) fail(400, 'Provide all four priority policies.');
     for (const p of policies) {
       choice(p.priority, priorities);
       if (!Number.isInteger(p.response_minutes) || !Number.isInteger(p.resolution_minutes) ||
@@ -340,6 +340,9 @@ export function createApplication() {
         fail(400, 'Use positive SLA minutes with resolution at or after response, up to 43200.');
       }
     }
+    // Reject configurations that cannot schedule even the longest configured target.
+    try { addBusinessMinutes(new Date(), Math.max(...policies.map(p => p.resolution_minutes)), calendar); }
+    catch { fail(400, 'The working calendar cannot schedule the configured targets.'); }
     await tx(async c => {
       await activeActor(c, req);
       await c.query('UPDATE calendars SET name=$1,timezone=$2,weekdays=$3,start_minute=$4,end_minute=$5,holidays=$6 WHERE id=1',

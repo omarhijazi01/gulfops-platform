@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request, when } from './api';
 import { Form, Field, Notice, Empty, Badge } from './ui';
@@ -39,14 +39,18 @@ function Application() {
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
   const [page,setPage]=useState('Tickets'),[ticket,setTicket]=useState(null),[revision,setRevision]=useState(0);
   const [toast,setToast]=useState(''),[authMessage,setAuthMessage]=useState(''),[showAlerts,setShowAlerts]=useState(false);
+  const loadSequence=useRef(0);
   async function load() {
+    const sequence=++loadSequence.current;
     try {
       const value=await request('desk');
+      if(sequence!==loadSequence.current)return null;
       setData(value);setError('');
       if(value.user.force_password_change)setPage('Account');
       return value;
     } catch(caught) {
-      if(caught.status===401){setData(null);return null;}
+      if(sequence!==loadSequence.current)return null;
+      if(caught.status===401){signedOut();return null;}
       throw caught;
     }
   }
@@ -66,7 +70,8 @@ function Application() {
     const timer=setTimeout(()=>setToast(''),5000);return()=>clearTimeout(timer);
   },[toast]);
   function signedOut(message='') {
-    setData(null);setTicket(null);setShowAlerts(false);setAuthMessage(message);
+    loadSequence.current++;
+    setData(null);setTicket(null);setShowAlerts(false);setAuthMessage(message);setPage('Tickets');
   }
   async function changed(message) {
     await load();setRevision(value=>value+1);setToast(message);
