@@ -1,0 +1,78 @@
+name: Verify GulfOps
+
+on:
+  push:
+    branches: [main, 'improvement/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-postgres
+          POSTGRES_DB: gulfops_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gulfops_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgres://postgres:ci-only-postgres@127.0.0.1:5432/gulfops_ci
+      SEED_PASSWORD: ci-only-synthetic-password-2026
+      COOKIE_SECURE: "false"
+      HOST: 127.0.0.1
+      PORT: "8080"
+      TEST_URL: http://127.0.0.1:8080/api/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+      - name: Build frontend
+        run: pnpm build
+      - name: Unit tests
+        run: pnpm test
+      - name: Integration tests against isolated PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          node server/main.js > gulfops-ci.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..60}; do
+            if curl --fail --silent "$TEST_URL"health >/dev/null; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat gulfops-ci.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then
+            cat gulfops-ci.log
+            exit 1
+          fi
+          pnpm test:integration
+      - name: Print server log on failure
+        if: failure()
+        run: |
+          if [ -f gulfops-ci.log ]; then cat gulfops-ci.log; fi
