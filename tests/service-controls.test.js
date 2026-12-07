@@ -24,6 +24,11 @@ test('service policies, deadline alerts and audit protection',async t=>{
    await employee('sla',{calendar:original.calendar,policies},403);
    await admin('sla',{calendar:{...original.calendar,weekdays:[]},policies},400);
    await admin('sla',{calendar:original.calendar,policies:policies.map(p=>({...p,response_minutes:0}))},400);
+   await admin('sla',{calendar:original.calendar,policies:[null,...policies.slice(1)]},400);
+   await admin('sla',{calendar:{...original.calendar,timezone:null},policies},400);
+   await admin('sla',{calendar:{...original.calendar,weekdays:[1],start_minute:540,end_minute:541},policies},400);
+   await employee('tickets?from=2026-12-02&to=2026-12-01',undefined,400);
+   await admin('reports?from=2026-12-02&to=2026-12-01',undefined,400);
   });
   await t.test('calendar edits affect new tickets while preserving old deadlines',async()=>{
    const before=await employee('tickets',{title:'QA service calendar snapshot',details:'Calendar snapshot should survive future changes.',category:'Software',priority:'P3'},201);

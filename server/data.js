@@ -1,6 +1,7 @@
 import { db, tx } from './store.js';
 import { fail, identifier, choice } from './validation.js';
 import { slaState, businessMinutesBetween } from './sla.js';
+import { groupCounts } from './metrics.js';
 
 export async function accessibleTicket(client, id, user, lock = false) {
   const { rows: [ticket] } = await client.query(
@@ -28,8 +29,11 @@ export async function ticketList(query, user) {
   if (query.office) add('a.office=?', String(query.office).slice(0, 120));
   if (query.sla === 'overdue') clauses.push('(i.resolved IS NULL AND i.due<now())');
   if (query.sla === 'response') clauses.push('(i.responded IS NULL AND i.response_due<now() AND i.resolved IS NULL)');
-  if (query.from) add('i.opened>=?::date', validDate(query.from));
-  if (query.to) add("i.opened<?::date+interval '1 day'", validDate(query.to));
+  const start = query.from ? validDate(query.from) : null;
+  const end = query.to ? validDate(query.to) : null;
+  if (start && end && end < start) fail(400, 'The end date must follow the start date.');
+  if (start) add("i.opened>=(?::date::timestamp AT TIME ZONE 'UTC')", start);
+  if (end) add("i.opened<((?::date+1)::timestamp AT TIME ZONE 'UTC')", end);
   const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
   const page = Math.max(1, Math.min(100000, Number(query.page) || 1));
   const size = Math.max(1, Math.min(100, Number(query.size) || 20));
@@ -74,16 +78,14 @@ export async function report(query) {
   const end = query.to ? validDate(query.to) : '2100-01-01';
   if (end < start) fail(400, 'The end date must follow the start date.');
   const { rows } = await db.query(
-    "SELECT i.*,a.office,b.name AS owner_name FROM incidents i JOIN accounts a ON a.id=i.requester LEFT JOIN accounts b ON b.id=i.owner WHERE i.opened>=$1::date AND i.opened<$2::date+interval '1 day' ORDER BY i.opened", [start, end]);
+    "SELECT i.*,a.office,b.name AS owner_name FROM incidents i JOIN accounts a ON a.id=i.requester LEFT JOIN accounts b ON b.id=i.owner WHERE i.opened>=($1::date::timestamp AT TIME ZONE 'UTC') AND i.opened<(($2::date+1)::timestamp AT TIME ZONE 'UTC') ORDER BY i.opened", [start, end]);
   const responded = rows.filter(t => t.responded);
   const resolved = rows.filter(t => t.resolved);
   const average = (items, key) => items.length ? Math.round(items.reduce((sum, item) =>
     sum + businessMinutesBetween(item.opened, item[key], item.calendar_snapshot), 0) / items.length * 10) / 10 : null;
   const attained = (items, endKey, dueKey) => items.length ?
     Math.round(items.filter(t => t[endKey] <= t[dueKey]).length / items.length * 1000) / 10 : null;
-  const group = (key, list = rows) => Object.entries(list.reduce((result, item) => {
-    const label = item[key] || 'Unassigned'; result[label] = (result[label] || 0) + 1; return result;
-  }, {})).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+  const group = (key, list = rows) => groupCounts(list, key);
   const open = rows.filter(t => !t.resolved);
   return {
     from: start, to: end, timezone: 'UTC', total: rows.length,
@@ -126,7 +128,7 @@ export async function workspace(req) {
     'SELECT lower(cause) AS cause,count(*) AS total FROM incidents WHERE cause IS NOT NULL GROUP BY 1 HAVING count(*)>1 ORDER BY 2 DESC');
   const calendar = (await rows('SELECT * FROM calendars'))[0];
   const policies = await rows('SELECT * FROM sla_policies ORDER BY priority');
-  const notifications = await rows('SELECT * FROM notifications WHERE account=$1 ORDER BY id DESC LIMIT 100', [u.id]);
+  const notifications = await rows('SELECT n.* FROM notifications n JOIN incidents i ON i.id=n.incident WHERE n.account=$1 AND ($2::int IS NULL OR i.requester=$2) ORDER BY n.id DESC LIMIT 100', [u.id,scope]);
   const recovery = u.role === 'admin' ? await rows(
     'SELECT r.id,r.created,r.issued_by,a.name,a.email FROM recovery_requests r JOIN accounts a ON a.id=r.account WHERE r.completed IS NULL AND a.active ORDER BY r.id DESC') : [];
   return { user: u, tickets: tickets.map(t => ({ ...t, sla: slaState(t) })), history, assets, people,

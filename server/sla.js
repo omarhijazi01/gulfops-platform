@@ -77,7 +77,9 @@ export function businessMinutesBetween(start, end, calendar) {
 }
 
 export function validateCalendar(input) {
-  if (!input || typeof input !== 'object') throw new Error('A calendar is required.');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('A calendar is required.');
+  if (!Array.isArray(input.weekdays)) throw new Error('Choose valid working days.');
+  if (typeof input.timezone !== 'string' || !input.timezone.trim()) throw new Error('Choose a valid timezone.');
   const weekdays = [...new Set(input.weekdays)];
   if (!weekdays.length || weekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6)) {
     throw new Error('Choose at least one valid working day.');
@@ -88,7 +90,7 @@ export function validateCalendar(input) {
     throw new Error('Support hours must be between 06:00 and 22:00 with an end after the start.');
   }
   if (!Array.isArray(input.holidays) || input.holidays.length > 366 ||
-      input.holidays.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      input.holidays.some(day => typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
         Number.isNaN(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day)) {
     throw new Error('Use valid YYYY-MM-DD holiday dates.');
   }
