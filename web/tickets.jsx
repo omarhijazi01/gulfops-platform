@@ -14,16 +14,17 @@ export function TicketList({ data, user, open, revision, changed }) {
   const key = JSON.stringify(filters);
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    setBusy(true); setError('');
     const timer = setTimeout(async () => {
-      setBusy(true); setError('');
       try {
         const params = new URLSearchParams(Object.entries(filters).filter(([,value]) => value !== ''));
-        const response = await request('tickets?' + params);
+        const response = await request('tickets?' + params, undefined, { signal: controller.signal });
         if (active) setResult(response);
       } catch (caught) { if (active) setError(caught.message); }
       finally { if (active) setBusy(false); }
     }, 180);
-    return () => { active = false; clearTimeout(timer); };
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [key, revision, retry]);
   function filter(name, value) { setFilters(current => ({ ...current, [name]: value, page: 1 })); }
   const staff = user.role !== 'employee';
@@ -44,7 +45,7 @@ export function TicketList({ data, user, open, revision, changed }) {
       </div>
       {busy && <Notice>Loading incidents…</Notice>}
       {error && <Notice error>{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></Notice>}
-      {!error && <div className="table-scroll"><table><thead><tr><th>Incident</th><th>Requester</th><th>Status</th><th>Owner</th><th>Response SLA</th><th>Resolution SLA</th></tr></thead>
+      {!error && <div className="table-scroll" aria-busy={busy}><table><thead><tr><th>Incident</th><th>Requester</th><th>Status</th><th>Owner</th><th>Response SLA</th><th>Resolution SLA</th></tr></thead>
         <tbody>{result.tickets.map(ticket => <tr key={ticket.id}>
           <td><button className="text-button ticket-name" onClick={() => open(ticket.id)}><small>INC-{ticket.id} · {ticket.category}</small><strong>{ticket.title}</strong></button><Badge tone={ticket.priority === 'P1' ? 'red' : 'blue'}>{ticket.priority}</Badge></td>
           <td>{ticket.requester_name}<small className="block muted">{ticket.office}</small></td>

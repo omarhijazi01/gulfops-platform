@@ -106,3 +106,9 @@ npm test
 ```
 
 The suite starts its own server on port 8091 and checks login, session restoration, sign-out, incident handling, private notes, access restrictions, reports and narrow viewport navigation. Use a fresh database for repeatable runs. The HTML report is in `e2e/playwright-report`.
+
+## Workspace performance
+
+The web client uses `GET /api/desk?view=compact`, omitting the full ticket/history lists and duplicate report aggregates. The existing `/api/desk` response is unchanged for compatibility. Ticket pages and reports continue to use their dedicated endpoints. Background workspace refresh is skipped while the tab is hidden; superseded incident-list requests are cancelled.
+
+Run `node scripts/benchmark-workspace.mjs` for a deterministic synthetic comparison (1,000 incidents and 5,000 history events). It measures returned JSON bytes and query invocations, excluding the shared alert-refresh statement. This is not a production latency or throughput benchmark. The same script is executed by CI.

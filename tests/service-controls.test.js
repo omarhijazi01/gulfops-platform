@@ -20,6 +20,17 @@ test('service policies, deadline alerts and audit protection',async t=>{
  const policies=original.policies.map(({priority,response_minutes,resolution_minutes})=>({priority,response_minutes,resolution_minutes}));
  let ticket;
  try{
+  await t.test('compact workspace keeps necessary data and omits paginated history',async()=>{
+   for(const call of [admin,employee]){
+    const full=await call('desk');
+    const compact=await call('desk?view=compact');
+    for(const key of ['user','people','assets','requests','solutions','calendar','policies','recovery']) assert.deepEqual(compact[key],full[key],key);
+    assert.deepEqual(compact.tickets,[]);
+    assert.deepEqual(compact.history,[]);
+    assert.deepEqual(compact.recurring,[]);
+    assert.equal(compact.stats,null);
+   }
+  });
   await t.test('invalid and unauthorized policy edits are rejected',async()=>{
    await employee('sla',{calendar:original.calendar,policies},403);
    await admin('sla',{calendar:{...original.calendar,weekdays:[]},policies},400);

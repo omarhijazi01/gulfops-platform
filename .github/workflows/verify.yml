@@ -48,6 +48,8 @@ jobs:
         run: pnpm build
       - name: Unit tests
         run: pnpm test
+      - name: Workspace payload regression benchmark
+        run: node scripts/benchmark-workspace.mjs
       - name: Integration tests against isolated PostgreSQL
         shell: bash
         run: |
