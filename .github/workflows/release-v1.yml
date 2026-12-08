@@ -1,0 +1,68 @@
+name: Publish GulfOps v1.0.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'CHANGELOG.md'
+      - '.github/workflows/release-v1.yml'
+      - 'package.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: gulfops-release-v1
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release version and exact main commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p "require('./package.json').version")" = "1.0.0"
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+      - name: Require successful verification for this exact revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..100}; do
+            runs="$(gh api "repos/$GH_REPO/actions/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=100")"
+            if echo "$runs" | jq -e '
+              [.workflow_runs[] | select(.conclusion == "success") | .name] as $passed |
+              (["Verify GulfOps", "GulfOps browser tests", "GulfOps security checks"] - $passed | length == 0)
+            ' >/dev/null; then
+              exit 0
+            fi
+            if echo "$runs" | jq -e '
+              any(.workflow_runs[]; (.name == "Verify GulfOps" or .name == "GulfOps browser tests" or .name == "GulfOps security checks") and .status == "completed" and .conclusion != "success")
+            ' >/dev/null; then
+              echo "A required check did not pass. No release published."
+              exit 1
+            fi
+            sleep 6
+          done
+          echo "Required checks not confirmed. No release published."
+          exit 1
+      - name: Publish release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/commits/v1.0.0" --jq '.sha')" = "$GITHUB_SHA"
+            echo "Release already exists for this exact revision."
+          else
+            gh release create v1.0.0 --target "$GITHUB_SHA" --title "GulfOps 360 v1.0.0" --notes-file CHANGELOG.md
+          fi

@@ -1,5 +1,7 @@
 # GulfOps 360
 
+Release history: [CHANGELOG.md](CHANGELOG.md).
+
 Enterprise IT service management portfolio application with React, Express and PostgreSQL.
 
 Live application — https://gulfops-platform.onrender.com
@@ -120,3 +122,7 @@ Run `node scripts/benchmark-workspace.mjs` for a deterministic synthetic compari
 ## Operational monitoring
 
 The administrator-only Monitoring page and `GET /api/monitoring` expose process-lifetime request/error counts, a bounded recent sample (1,000 API responses) for p50/p95 duration, memory and database pool statistics, background task results and up to 20 recent 5xx errors with correlation IDs. Metrics reset on restart and are per instance; they are not durable or distributed telemetry. JSON logs can be viewed in the hosting platform logs. Only route templates, HTTP method/status, duration and generated request IDs are included, not request bodies, query strings, cookies or passwords. Public `/api/live` checks process responsiveness; existing `/api/health` checks database readiness. Neither exposes detailed metrics. External uptime alerts and retention are not configured by this change.
+
+## Release procedure
+
+The v1.0.0 publication workflow checks the package version, requires successful verification, Chromium and security workflows for the exact main commit, and publishes a GitHub release with the changelog. Deployment status is separate from the source release. Check the Render deployment commit and HTTPS health endpoint before reporting that the release is live.
