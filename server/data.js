@@ -13,7 +13,9 @@ export async function accessibleTicket(client, id, user, lock = false) {
 
 export async function activeActor(client, req) {
   const { rows: [user] } = await client.query('SELECT * FROM accounts WHERE id=$1 AND active FOR SHARE', [req.actor.id]);
-  if (!user || user.role !== req.actor.role) fail(401, 'Your account access changed. Sign in again.');
+  if (!user || user.role !== req.actor.role || user.force_password_change) fail(401, 'Your account access changed. Sign in again.');
+  const session = await client.query('SELECT 1 FROM sessions WHERE account=$1 AND digest=$2 AND expires>now()', [user.id, req.authDigest]);
+  if (!session.rowCount) fail(401, 'Your session has ended. Sign in again.');
   return user;
 }
 

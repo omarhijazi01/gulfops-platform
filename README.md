@@ -92,6 +92,10 @@ Render serves the frontend and API from one HTTPS origin. Neon hosts PostgreSQL.
 
 Security controls include scrypt password hashing, hashed expiring session tokens, JSON and same-origin write checks, durable authentication throttling, least-role API checks, parameterized SQL, file quotas, restrictive browser security headers and transactional audit records. The dependency audit is part of release verification. Formal penetration testing, malware scanning, high availability and a production operational certification are outside this portfolio release.
 
+## Security verification
+
+The security workflow checks tracked text files for common secret formats without printing matched values, audits application and browser-test dependencies against the package registry, and builds the non-root production container. High/critical dependency findings fail the check. This targeted source scan is not a full Git-history secret scan or penetration test. Review all reported severities before release, rotate any exposed credentials, and use independent production security review before handling real company data. Password changes invalidate pending recovery links; sensitive writes recheck the active session. Parser errors return safe messages instead of request contents.
+
 ## Browser end-to-end tests
 
 The separate `e2e/` package uses pinned Playwright 1.57.0 and Chromium. It does not change production dependencies or the application lockfile. GitHub Actions provisions a disposable PostgreSQL service and uploads reports and failure diagnostics. Tests use synthetic accounts and incidents only.
