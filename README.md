@@ -92,6 +92,21 @@ Render serves the frontend and API from one HTTPS origin. Neon hosts PostgreSQL.
 
 Security controls include scrypt password hashing, hashed expiring session tokens, JSON and same-origin write checks, durable authentication throttling, least-role API checks, parameterized SQL, file quotas, restrictive browser security headers and transactional audit records. The dependency audit is part of release verification. Formal penetration testing, malware scanning, high availability and a production operational certification are outside this portfolio release.
 
+## Browser end-to-end tests
+
+The separate `e2e/` package uses pinned Playwright 1.57.0 and Chromium. It does not change production dependencies or the application lockfile. GitHub Actions provisions a disposable PostgreSQL service and uploads reports and failure diagnostics. Tests use synthetic accounts and incidents only.
+
+To run locally, create a fresh disposable PostgreSQL database named `gulfops_e2e` on localhost, build the application, and set `E2E_DATABASE_URL` and `E2E_SEED_PASSWORD` (at least 12 characters) in your shell. Never point the suite at the production database. Then run:
+
+```sh
+npm install --prefix e2e --no-package-lock
+cd e2e
+npx --no-install playwright install chromium
+npm test
+```
+
+The suite starts its own server on port 8091 and checks login, session restoration, sign-out, incident handling, private notes, access restrictions, reports and narrow viewport navigation. Use a fresh database for repeatable runs. The HTML report is in `e2e/playwright-report`.
+
 ## Workspace performance
 
 The web client uses `GET /api/desk?view=compact`, omitting the full ticket/history lists and duplicate report aggregates. The existing `/api/desk` response is unchanged for compatibility. Ticket pages and reports continue to use their dedicated endpoints. Background workspace refresh is skipped while the tab is hidden; superseded incident-list requests are cancelled.

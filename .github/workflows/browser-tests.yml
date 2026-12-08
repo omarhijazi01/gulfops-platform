@@ -1,0 +1,66 @@
+name: GulfOps browser tests
+on:
+  push:
+    branches: [main, 'improvement/**']
+    paths:
+      - 'web/**'
+      - 'server/**'
+      - 'db/**'
+      - 'e2e/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/browser-tests.yml'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: browser-only-postgres
+          POSTGRES_DB: gulfops_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gulfops_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      E2E_DATABASE_URL: postgres://postgres:browser-only-postgres@127.0.0.1:5432/gulfops_e2e
+      E2E_SEED_PASSWORD: browser-only-synthetic-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install application and build
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Install pinned browser test runner
+        run: npm install --prefix e2e --no-package-lock
+      - name: Install Chromium
+        working-directory: e2e
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Run browser scenarios
+        working-directory: e2e
+        run: npm test
+      - name: Upload browser test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
