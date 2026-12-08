@@ -1,4 +1,4 @@
-import { defineConfig, devices } from 'playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 const connection = process.env.E2E_DATABASE_URL;

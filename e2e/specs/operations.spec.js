@@ -1,4 +1,4 @@
-import { test, expect } from 'playwright/test';
+import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 const password = process.env.E2E_SEED_PASSWORD;
@@ -53,7 +53,7 @@ test('employee and agent complete a real incident workflow in separate sessions'
     await expect(employee.getByRole('button', { name: 'Assign owner' })).toHaveCount(0);
     await signIn(agent, 'agent');
     await openTicket(agent, title);
-    await agent.getByLabel('Support owner').selectOption('2');
+    await agent.getByLabel('Support owner').selectOption({ label: 'Rami' });
     await agent.getByRole('button', { name: 'Assign owner' }).click();
     await expect(agent.getByRole('button', { name: 'Start investigation' })).toBeVisible();
     await agent.getByRole('button', { name: 'Start investigation' }).click();
