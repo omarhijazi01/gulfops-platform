@@ -20,6 +20,19 @@ test('service policies, deadline alerts and audit protection',async t=>{
  const policies=original.policies.map(({priority,response_minutes,resolution_minutes})=>({priority,response_minutes,resolution_minutes}));
  let ticket;
  try{
+  await t.test('monitoring is restricted to administrators',async()=>{
+   assert.equal((await fetch(base+'live')).status,200);
+   assert.equal((await fetch(base+'monitoring')).status,401);
+   await employee('monitoring',undefined,403);
+   const snapshot=await admin('monitoring');
+   assert.ok(snapshot.requests>=1);
+   assert.ok(Number.isInteger(snapshot.serverErrors));
+   assert.ok(snapshot.databasePool.total>=0);
+   assert.ok(snapshot.memory.rssBytes>0);
+   assert.ok(snapshot.jobs['sla-refresh']);
+   assert.ok(snapshot.errors.length<=20);
+   assert.equal(Object.hasOwn(snapshot,'password'),false);
+  });
   await t.test('compact workspace keeps necessary data and omits paginated history',async()=>{
    for(const call of [admin,employee]){
     const full=await call('desk');

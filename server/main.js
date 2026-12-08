@@ -1,16 +1,17 @@
 import { createApplication } from './app.js';
 import { initialize, db } from './store.js';
 import { refreshAlerts } from './data.js';
+import { monitor } from './monitoring.js';
 
 await initialize();
 const app = createApplication();
 const server = app.listen(Number(process.env.PORT || 8080), process.env.HOST || '0.0.0.0', () => {
-  console.log('GulfOps 360 service is ready.');
+  monitor.emit({ type: 'service_start', state: 'ready' });
 });
 const alertTimer = setInterval(() => {
-  refreshAlerts().catch(error => console.error('SLA alert refresh failed', error.code || 'unknown'));
+  refreshAlerts().then(()=>monitor.jobResult('sla-refresh',true),()=>monitor.jobResult('sla-refresh',false));
   db.query("DELETE FROM auth_limits WHERE expires<now(); DELETE FROM sessions WHERE expires<now()")
-    .catch(error => console.error('Session cleanup failed', error.code || 'unknown'));
+    .then(()=>monitor.jobResult('session-cleanup',true),()=>monitor.jobResult('session-cleanup',false));
 }, 60000);
 alertTimer.unref();
 function stop() {

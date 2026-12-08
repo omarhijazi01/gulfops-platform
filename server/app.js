@@ -6,6 +6,7 @@ import { securityHeaders, addPublicAuth, authenticate, addAccountAuth, issueReco
 import { workspace, accessibleTicket, activeActor, ticketList, report, validDate } from './data.js';
 import { addBusinessMinutes, validateCalendar, slaState } from './sla.js';
 import { exportData, encryptBackup } from './backup.js';
+import { monitor } from './monitoring.js';
 
 const categories = ['Access', 'Network', 'Software', 'Hardware'];
 const priorities = ['P1', 'P2', 'P3', 'P4'];
@@ -48,7 +49,7 @@ export function createApplication() {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(securityHeaders);
-  app.use('/api', api);
+  app.use('/api', monitor.middleware, api);
   api.use(express.json({ limit: '1500kb' }));
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -67,6 +68,7 @@ export function createApplication() {
   api.get('/health', async (_, res) => {
     await db.query('SELECT 1'); res.json({ ok: true });
   });
+  api.get('/live', (_, res) => res.json({ ok: true }));
   addPublicAuth(api);
   api.use(authenticate);
   addAccountAuth(api);
@@ -350,6 +352,14 @@ export function createApplication() {
       for (const p of policies) await c.query('UPDATE sla_policies SET response_minutes=$2,resolution_minutes=$3 WHERE priority=$1', [p.priority,p.response_minutes,p.resolution_minutes]);
     }, context(req));
     res.json({ ok: true });
+  });
+  api.get('/monitoring', (req, res) => {
+    permit(req.actor, 'admin');
+    const memory = process.memoryUsage();
+    res.json({ ...monitor.snapshot(),
+      memory: { rssBytes: memory.rss, heapUsedBytes: memory.heapUsed },
+      databasePool: { total: db.totalCount, idle: db.idleCount, waiting: db.waitingCount },
+    });
   });
   api.get('/audit', async (req, res) => {
     const page = Math.max(1, Math.min(100000, Math.floor(Number(req.query.page) || 1)));
