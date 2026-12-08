@@ -1,3 +1,4 @@
+import { Monitoring } from './monitoring';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request, when } from './api';
@@ -90,7 +91,7 @@ function Application() {
   const pages=[
     ...(staff?[['Overview','◫']]:[]),['Tickets','▤'],['Assets','▣'],['Knowledge','≡'],
     ...(admin?[['People','◎']]:[]),...(staff?[['Reports','▥']]:[]),
-    ...(admin?[['SLA settings','◷'],['Audit & backup','▧']]:[]),['Account','○'],
+    ...(admin?[['SLA settings','◷'],['Audit & backup','▧'],['Monitoring','◉']]:[]),['Account','○'],
   ];
   return <div className="workspace"><aside className="sidebar"><a className="brand" href="/" aria-label="GulfOps 360 home"><span className="brand-symbol">G</span><span>GulfOps <strong>360</strong></span></a><nav aria-label="Workspace navigation">{pages.map(([label,icon])=><button key={label} aria-current={page===label?'page':undefined} onClick={()=>navigate(label)}><span aria-hidden="true">{icon}</span>{label}</button>)}</nav><div className="sidebar-profile"><div className="avatar">{user.name.slice(0,1)}</div><div><strong>{user.name}</strong><small>{user.role} · {user.office}</small></div></div></aside>
     <div className="main-shell"><header className="topbar"><span>{page}{ticket?' / INC-'+ticket:''}</span><div className="topbar-actions"><button aria-expanded={showAlerts} onClick={()=>setShowAlerts(v=>!v)} aria-label={'Notifications, '+unread+' unread'}>Notifications {unread>0&&<Badge tone="red">{unread}</Badge>}</button><button onClick={async()=>{try{await request('logout',{});signedOut();}catch(caught){setToast(caught.message);}}}>Sign out</button></div></header>
@@ -104,6 +105,7 @@ function Application() {
         {page==='Reports'&&staff&&<Reports key={revision}/>}
         {page==='SLA settings'&&admin&&<ServiceSettings data={data} changed={changed}/>}
         {page==='Audit & backup'&&admin&&<Audit changed={changed}/>}
+        {page==='Monitoring'&&admin&&<Monitoring/>}
         {page==='Account'&&<Account user={user} signedOut={signedOut}/>}
       </main>
     </div>{toast&&<div className="toast" role="status">{toast}</div>}

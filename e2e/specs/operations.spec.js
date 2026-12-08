@@ -80,7 +80,7 @@ test('employee and agent complete a real incident workflow in separate sessions'
 
 test('employee workspace hides privileged areas and rejects privileged API requests', async ({ page }) => {
   await signIn(page, 'employee');
-  for (const label of ['People', 'Reports', 'SLA settings', 'Audit & backup']) {
+  for (const label of ['People', 'Reports', 'SLA settings', 'Audit & backup', 'Monitoring']) {
     await expect(nav(page, label)).toHaveCount(0);
   }
   for (const endpoint of ['/api/reports', '/api/audit']) {
@@ -102,6 +102,9 @@ test('admin navigation, report export and service settings', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Support hours and SLA' })).toBeVisible();
   await nav(page, 'Audit & backup').click();
   await expect(page.getByRole('heading', { name: 'Audit and backup' })).toBeVisible();
+  await nav(page, 'Monitoring').click();
+  await expect(page.getByRole('heading', { name: 'System monitoring' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Background tasks' })).toBeVisible();
   await nav(page, 'Reports').click();
   await expect(page.getByRole('heading', { name: 'Performance reports' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Work by status' })).toBeVisible();
