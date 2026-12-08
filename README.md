@@ -126,3 +126,13 @@ The administrator-only Monitoring page and `GET /api/monitoring` expose process-
 ## Release procedure
 
 The v1.0.0 publication workflow checks the package version, requires successful verification, Chromium and security workflows for the exact main commit, and publishes a GitHub release with the changelog. Deployment status is separate from the source release. Check the Render deployment commit and HTTPS health endpoint before reporting that the release is live.
+
+## Technical documentation
+
+- [Architecture and request flow](docs/ARCHITECTURE.md)
+- [Database model](docs/DATABASE.md)
+- [REST API reference](docs/API.md)
+- [Operations and release runbook](docs/OPERATIONS.md)
+- [Portfolio case study and CV entry](docs/PORTFOLIO.md)
+
+Screenshots should be captured with synthetic test data; do not publish private credentials or production records.
