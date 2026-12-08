@@ -1,7 +1,7 @@
-export async function request(path, body) {
+export async function request(path, body, { signal } = {}) {
   const response = await fetch('/api/' + path, {
     ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    credentials: 'same-origin',
+    credentials: 'same-origin', signal,
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));

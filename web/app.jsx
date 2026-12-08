@@ -43,7 +43,7 @@ function Application() {
   async function load() {
     const sequence=++loadSequence.current;
     try {
-      const value=await request('desk');
+      const value=await request('desk?view=compact');
       if(sequence!==loadSequence.current)return null;
       setData(value);setError('');
       if(value.user.force_password_change)setPage('Account');
@@ -62,7 +62,7 @@ function Application() {
   useEffect(()=>{void initialLoad();},[]);
   useEffect(()=>{
     if(!data || data.user.force_password_change)return;
-    const timer=setInterval(()=>{load().catch(()=>{});},60000);
+    const timer=setInterval(()=>{if(!document.hidden)load().catch(()=>{});},60000);
     return()=>clearInterval(timer);
   },[data?.user.id,data?.user.force_password_change]);
   useEffect(()=>{
@@ -85,7 +85,7 @@ function Application() {
   }}/>;
   const user=data.user,staff=user.role!=='employee',admin=user.role==='admin';
   if(user.force_password_change)return <main className="forced-password"><Account user={user} signedOut={signedOut}/><button onClick={async()=>{await request('logout',{});signedOut();}}>Sign out</button></main>;
-  const normalized={...data,people:data.people||[],tickets:data.tickets||[],notifications:data.notifications||[]};
+  const normalized={...data,people:data.people||[],notifications:data.notifications||[]};
   const unread=data.notifications.filter(n=>!n.read_at).length;
   const pages=[
     ...(staff?[['Overview','◫']]:[]),['Tickets','▤'],['Assets','▣'],['Knowledge','≡'],

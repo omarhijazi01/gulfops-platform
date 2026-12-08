@@ -91,3 +91,9 @@ Backups are exported on demand. Scheduled independent storage can be added by a 
 Render serves the frontend and API from one HTTPS origin. Neon hosts PostgreSQL. Only `DATABASE_URL` and the initial `SEED_PASSWORD` belong in host environment secrets. Local HTTP development sets `COOKIE_SECURE=false`; hosted environments use secure cookies by default.
 
 Security controls include scrypt password hashing, hashed expiring session tokens, JSON and same-origin write checks, durable authentication throttling, least-role API checks, parameterized SQL, file quotas, restrictive browser security headers and transactional audit records. The dependency audit is part of release verification. Formal penetration testing, malware scanning, high availability and a production operational certification are outside this portfolio release.
+
+## Workspace performance
+
+The web client uses `GET /api/desk?view=compact`, omitting the full ticket/history lists and duplicate report aggregates. The existing `/api/desk` response is unchanged for compatibility. Ticket pages and reports continue to use their dedicated endpoints. Background workspace refresh is skipped while the tab is hidden; superseded incident-list requests are cancelled.
+
+Run `node scripts/benchmark-workspace.mjs` for a deterministic synthetic comparison (1,000 incidents and 5,000 history events). It measures returned JSON bytes and query invocations, excluding the shared alert-refresh statement. This is not a production latency or throughput benchmark. The same script is executed by CI.
