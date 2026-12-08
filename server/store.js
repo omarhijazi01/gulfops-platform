@@ -15,8 +15,10 @@ export async function passwordHash(value){
  return salt+':'+(await scrypt(value,salt,64)).toString('hex');
 }
 export async function matches(value,digest){
- const [salt,hash]=(digest??('0'.repeat(32)+':'+'0'.repeat(128))).split(':');
- return timingSafeEqual(await scrypt(value,salt,64),Buffer.from(hash,'hex'));
+ const valid=typeof digest==='string' && /^[a-f0-9]{32}:[a-f0-9]{128}$/i.test(digest);
+ const [salt,hash]=(valid?digest:('0'.repeat(32)+':'+'0'.repeat(128))).split(':');
+ const equal=timingSafeEqual(await scrypt(value,salt,64),Buffer.from(hash,'hex'));
+ return valid && equal;
 }
 export async function tx(work, context){
  const c=await db.connect();

@@ -148,6 +148,14 @@ test('portfolio upgrade features, security boundaries and backup contents',async
     const reuse=await fetch(base+'recovery/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:resetToken,password:nextPassword})});
     assert.equal(reuse.status,400);
     user=await session(marker+'@example.test',recoveredPassword);
+    const secondRequest=await fetch(base+'recovery/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:marker+'@example.test'})});
+    assert.equal(secondRequest.status,202);
+    const nextRequest=(await admin.call('desk')).recovery.find(r=>r.email===marker+'@example.test');
+    const stale=await admin.call('recovery/'+nextRequest.id+'/issue',{});
+    await user.call('password',{current:recoveredPassword,password:nextPassword});
+    const rejected=await fetch(base+'recovery/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:stale.token,password:recoveredPassword})});
+    assert.equal(rejected.status,400);
+    user=await session(marker+'@example.test',nextPassword);
   });
   await t.test('audit coverage, privacy and report export',async()=>{
     await employee.call('audit',undefined,403);

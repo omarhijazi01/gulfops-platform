@@ -6,3 +6,7 @@ dist
 !.env.example
 backups
 *.gops
+*.log
+e2e
+.github
+tests

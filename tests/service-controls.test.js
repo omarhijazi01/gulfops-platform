@@ -20,6 +20,15 @@ test('service policies, deadline alerts and audit protection',async t=>{
  const policies=original.policies.map(({priority,response_minutes,resolution_minutes})=>({priority,response_minutes,resolution_minutes}));
  let ticket;
  try{
+  await t.test('invalid request bodies are sanitized and never cached',async()=>{
+   const response=await fetch(base+'login',{method:'POST',headers:{'content-type':'application/json'},body:'{"password":"synthetic-private-marker",oops}'});
+   assert.equal(response.status,400);
+   assert.equal(response.headers.get('cache-control'),'no-store');
+   assert.ok(response.headers.get('x-request-id'));
+   assert.ok(!(await response.text()).includes('synthetic-private-marker'));
+   const foreign=await fetch(base+'login',{method:'POST',headers:{'content-type':'application/json',origin:'https://invalid.example'},body:'{}'});
+   assert.equal(foreign.status,403);
+  });
   await t.test('monitoring is restricted to administrators',async()=>{
    assert.equal((await fetch(base+'live')).status,200);
    assert.equal((await fetch(base+'monitoring')).status,401);

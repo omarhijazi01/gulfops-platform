@@ -93,6 +93,7 @@ export async function authenticate(req, res, next) {
     [sessionDigest(req)]);
   if (!user) fail(401, 'Sign in to continue.');
   req.actor = user;
+  req.authDigest = sessionDigest(req);
   if (user.force_password_change && !['/password', '/logout', '/desk'].includes(req.path)) {
     fail(403, 'Change your temporary password before continuing.');
   }
@@ -108,15 +109,19 @@ export function addAccountAuth(api) {
     res.clearCookie('ops', { path: '/' }).json({ ok: true });
   });
   api.post('/password', async (req, res) => {
+    await throttle('password-change:' + req.actor.id, 20);
     const current = text(req.body.current, 1, 128);
     const next = text(req.body.password, 12, 128);
     if (next === current) fail(400, 'Choose a different password.');
     const encoded = await passwordHash(next);
     await tx(async c => {
       const { rows: [user] } = await c.query('SELECT * FROM accounts WHERE id=$1 FOR UPDATE', [req.actor.id]);
-      if (!user.active || !(await matches(current, user.password_digest))) fail(400, 'Current password is incorrect.');
+      if (!user?.active || !(await c.query('SELECT 1 FROM sessions WHERE account=$1 AND digest=$2 AND expires>now()', [req.actor.id, req.authDigest])).rowCount) fail(401, 'Sign in again.');
+      if (!(await matches(current, user.password_digest))) fail(400, 'Current password is incorrect.');
       await c.query('UPDATE accounts SET password_digest=$2,force_password_change=false WHERE id=$1', [user.id, encoded]);
       await c.query('DELETE FROM sessions WHERE account=$1', [user.id]);
+      await c.query('UPDATE recovery_tokens SET used=now() WHERE used IS NULL AND request IN (SELECT id FROM recovery_requests WHERE account=$1 AND completed IS NULL)', [user.id]);
+      await c.query('UPDATE recovery_requests SET completed=now() WHERE account=$1 AND completed IS NULL', [user.id]);
       await recordAudit(c, user.id, req.requestId, 'Password changed');
     });
     res.clearCookie('ops', { path: '/' }).json({ ok: true });
@@ -128,7 +133,7 @@ export async function issueRecovery(req, res) {
   const raw = randomBytes(32).toString('hex');
   await tx(async c => {
     const authorized = await c.query("SELECT 1 FROM accounts WHERE id=$1 AND active AND role='admin' FOR SHARE", [req.actor.id]);
-    if (!authorized.rowCount) fail(403, 'Administrator access changed.');
+    if (!authorized.rowCount || !(await c.query('SELECT 1 FROM sessions WHERE account=$1 AND digest=$2 AND expires>now()', [req.actor.id, req.authDigest])).rowCount) fail(403, 'Administrator access changed.');
     const { rows: [request] } = await c.query(
       `SELECT r.* FROM recovery_requests r JOIN accounts a ON a.id=r.account
        WHERE r.id=$1 AND r.completed IS NULL AND a.active FOR UPDATE OF r`, [id]);

@@ -1,7 +1,7 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { db, tx, passwordHash } from './store.js';
-import { fail, text, choice, identifier, permit, boolean } from './validation.js';
+import { HttpError, fail, text, choice, identifier, permit, boolean } from './validation.js';
 import { securityHeaders, addPublicAuth, authenticate, addAccountAuth, issueRecovery, recordAudit } from './security.js';
 import { workspace, accessibleTicket, activeActor, ticketList, report, validDate } from './data.js';
 import { addBusinessMinutes, validateCalendar, slaState } from './sla.js';
@@ -50,6 +50,7 @@ export function createApplication() {
   app.set('trust proxy', 1);
   app.use(securityHeaders);
   app.use('/api', monitor.middleware, api);
+  api.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   api.use(express.json({ limit: '1500kb' }));
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -58,7 +59,7 @@ export function createApplication() {
       if (req.headers.origin) {
         let origin;
         try { origin = new URL(req.headers.origin); } catch { fail(403, 'Invalid origin.'); }
-        if (origin.host !== req.get('host')) fail(403, 'Origin mismatch.');
+        if (origin.origin !== req.protocol + '://' + req.get('host')) fail(403, 'Origin mismatch.');
       }
       if (!req.is('application/json')) fail(415, 'Send JSON.');
       if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) fail(400, 'Send a JSON object.');
@@ -389,11 +390,11 @@ export function createApplication() {
   app.use(express.static(fileURLToPath(new URL('../dist/', import.meta.url))));
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
-    const code = error.status || ({ '23505':409,'23503':400,'22P02':400,'22007':400,'22008':400,'40P01':409,'40001':409 }[error.code]) || 500;
+    const code = error.status || ({ '57014':503, '23505':409,'23503':400,'22P02':400,'22007':400,'22008':400,'40P01':409,'40001':409 }[error.code]) || 500;
     if (code >= 500) console.error('Request failed', req.requestId, error.code || error.name);
     res.status(code).json({
-      error: error.status ? error.message : code === 409 ? 'A conflicting change exists. Refresh and try again.' :
-        code === 500 ? 'Service error. Use the request ID when contacting support.' : 'Invalid record or value.',
+      error: error instanceof HttpError && code < 500 ? error.message : code === 413 ? 'Request is too large.' : code === 415 ? 'Unsupported request format.' : code === 409 ? 'A conflicting change exists. Refresh and try again.' :
+        code >= 500 ? 'Service error. Use the request ID when contacting support.' : 'Invalid record or value.',
       requestId: req.requestId,
     });
   });
